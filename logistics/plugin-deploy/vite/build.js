@@ -3,7 +3,9 @@ const path = require('node:path');
 const fs = require('fs-extra');
 const chalk = require('chalk');
 const { transformSync } = require('esbuild');
-const { buildPlugin, buildDevPlugin } = require('../toolkit/plugin');
+const { buildPlugin } = require('../toolkit/plugin');
+const { isDevScript, verifyPluginArtifact } = require('../toolkit/plugin/artifact');
+const { checkPluginVersion } = require('../toolkit/plugin/version');
 const { collectCssEntries, compileCss } = require('../toolkit/css');
 const {
   getManifestValidateMode,
@@ -56,6 +58,8 @@ const forceJsxPlugin = {
   const pluginRoot = resolvePluginRoot({ repoRoot });
   const manifestPath = resolvePluginManifestPath({ repoRoot, pluginRoot });
   const manifest = await fs.readJSON(manifestPath);
+  checkPluginVersion(manifestPath, manifest.version, pluginRoot);
+  const sourceManifest = structuredClone(manifest);
   const localCssEntries = collectCssEntries(manifest);
   const manifestValidateMode = getManifestValidateMode();
   if (manifestValidateMode !== 'off') {
@@ -86,8 +90,10 @@ const forceJsxPlugin = {
   const outDir = resolvePluginDistDir({ repoRoot, pluginRoot });
   const logLevel = process.env.VITE_LOG_LEVEL || 'info';
 
-  // Check build mode: support both --dev flag and DEV_MODE environment variable
+  // Explicit commands take precedence over ambient DEV_MODE.
   const hasDevFlag = process.argv.includes('--dev');
+  const hasProdFlag = process.argv.includes('--prod');
+  if (hasDevFlag && hasProdFlag) throw new Error('Choose either --dev or --prod.');
   const devModeEnv = String(process.env.DEV_MODE ?? '')
     .trim()
     .toLowerCase();
@@ -95,7 +101,7 @@ const forceJsxPlugin = {
   let isDevMode;
   if (hasDevFlag) {
     isDevMode = true;
-  } else if (devModeEnv === '') {
+  } else if (hasProdFlag || devModeEnv === '') {
     isDevMode = false; // Default to production mode
   } else {
     isDevMode = !['false', '0', 'off', 'no'].includes(devModeEnv);
@@ -106,13 +112,7 @@ const forceJsxPlugin = {
     const stripDevScripts = (section) => {
       if (!section || !Array.isArray(section.js)) return;
       // Filter out development-only scripts (live-reload and logger)
-      section.js = section.js.filter(
-        (item) =>
-          item &&
-          !/dev\/live-reload\.js$/.test(item) &&
-          !/log\/live-reload\.js$/.test(item) &&
-          !/log\/logger\.js$/.test(item)
-      );
+      section.js = section.js.filter((item) => item && !isDevScript(item));
     };
     stripDevScripts(manifest.desktop);
     stripDevScripts(manifest.mobile);
@@ -184,7 +184,7 @@ const forceJsxPlugin = {
           onwarn: quietOnWarn,
           output: {
             format: 'iife',
-            entryFileNames: 'js/[name].js',
+            entryFileNames: `js/${index}/[name].js`,
             assetFileNames: 'assets/[name][extname]',
           },
         },
@@ -193,6 +193,10 @@ const forceJsxPlugin = {
 
     const chunkManifestPath = path.join(outDir, 'build.manifest.json');
     const chunkManifest = await fs.readJSON(chunkManifestPath);
+    const sourcePath = path.relative(pluginRoot, entry).split(path.sep).join('/');
+    if (!chunkManifest[sourcePath]?.file) {
+      throw new Error(`Vite output is missing the compiled entry for ${sourcePath}`);
+    }
     mergedManifest = { ...mergedManifest, ...chunkManifest };
   }
 
@@ -205,9 +209,9 @@ const forceJsxPlugin = {
         onWarning: (message) => console.warn(chalk.yellow(message)),
       })
     : {};
-  const cssBuffers = {};
+  const extraAssets = {};
   for (const [relPath, css] of Object.entries(compiledCss)) {
-    cssBuffers[relPath] = Buffer.from(css);
+    extraAssets[relPath] = Buffer.from(css);
   }
 
   // Debug log for dev mode detection (only in verbose mode)
@@ -226,14 +230,7 @@ const forceJsxPlugin = {
       const iconPath = path.join(path.dirname(manifestPath), originalIcon);
 
       if (await fs.pathExists(iconPath)) {
-        const devIconBuffer = await addDevBadge(iconPath);
-
-        // Save processed icon to temporary location
-        const tempIconPath = path.join(outDir, 'temp_icon.png');
-        await fs.outputFile(tempIconPath, devIconBuffer);
-
-        // Temporarily modify icon path in manifest
-        manifest.icon = path.relative(path.dirname(manifestPath), tempIconPath);
+        extraAssets[manifest.icon] = await addDevBadge(iconPath);
         console.log('[vite-build] Dev badge added to plugin icon');
       } else {
         console.warn(`[vite-build] Icon file not found: ${iconPath}`);
@@ -252,9 +249,11 @@ const forceJsxPlugin = {
       outDirAbsolutePath: outDir,
       manifestDirRelativeToProjectRoot: path.basename(path.dirname(manifestPath)),
     },
-    extraAssets: cssBuffers,
+    extraAssets,
   });
 
+  verifyPluginArtifact(zip, sourceManifest, { dev: isDevMode });
+  console.log('[vite-build] Verified package signature and manifest assets');
   const defaultZip = path.join(outDir, 'plugin.zip');
   await fs.outputFile(defaultZip, zip);
 

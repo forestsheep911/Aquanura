@@ -182,6 +182,12 @@ This will:
 
 ## Testing
 
+Run `pnpm verify:plugin-context` to check that the sample settings and desktop entries keep their own plugin IDs when they share a page. The check also covers saving and reopening the sample settings.
+
+Run `pnpm verify:versions` after updating the plugin version. Keep `plugin/package.json` aligned with `plugin/src/manifest.json`. The workspace package has its own version.
+
+`pnpm build:dev` and `pnpm build:prod` check the plugin version before bundling. Before writing the ZIP, each build verifies the signature, checks the packaged manifest and its assets, and checks that the JavaScript entries match the build mode. The live development server checks the ZIP and the script URLs before writing its package.
+
 ### Manual Testing
 
 1. Start dev server: `pnpm dev`

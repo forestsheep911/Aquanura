@@ -5,8 +5,10 @@
  */
 
 import { t } from '../i18n/i18n.js';
+import { capturePluginId } from '../pluginContext.js';
 
 ((PLUGIN_ID) => {
+  if (!PLUGIN_ID) return;
   // Import logger if available
   const logger = window.PluginLogger || {
     file: () => {}, // Silent fallback for file-only logging
@@ -17,8 +19,6 @@ import { t } from '../i18n/i18n.js';
 
   // CSS is loaded automatically by Kintone from manifest.json's css array
   // No need for dynamic loading - CSS files are bundled into the plugin zip
-
-  const config = kintone.plugin.app.getConfig(PLUGIN_ID);
 
   /**
    * Apply i18n to page
@@ -39,6 +39,7 @@ import { t } from '../i18n/i18n.js';
    * Initialize configuration page
    */
   function init() {
+    const config = kintone.plugin.app.getConfig(PLUGIN_ID) ?? {};
     // Apply i18n
     applyI18n();
 
@@ -79,4 +80,4 @@ import { t } from '../i18n/i18n.js';
   } else {
     init();
   }
-})(kintone.$PLUGIN_ID);
+})(capturePluginId(kintone.$PLUGIN_ID));

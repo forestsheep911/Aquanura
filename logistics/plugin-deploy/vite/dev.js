@@ -722,6 +722,7 @@ Environment Variables:
     console.log(chalk.cyan(i18n.t('vite.packaging')));
 
     const { buildDevPlugin } = require('../toolkit/plugin');
+    const { verifyPluginArtifact } = require('../toolkit/plugin/artifact');
     const { zip, id } = await buildDevPlugin({
       dirname: path.dirname(manifestPath),
       manifest,
@@ -733,6 +734,7 @@ Environment Variables:
       viteMode: false,
     });
 
+    verifyPluginArtifact(zip, manifest, { dev: true, devBaseUrl: devPluginBaseUrl });
     devPluginId = id;
     await fs.outputFile(devPluginZipPath, zip);
 
