@@ -51,4 +51,4 @@ function sourceList(manifest) {
   return Array.from(new Set(list));
 }
 
-module.exports = { createContentsZip, zipFiles };
+module.exports = { createContentsZip, sourceList, zipFiles };

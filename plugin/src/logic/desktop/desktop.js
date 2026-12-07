@@ -9,8 +9,10 @@
  */
 
 import { t } from '../i18n/i18n.js';
+import { capturePluginId } from '../pluginContext.js';
 
 ((PLUGIN_ID) => {
+  if (!PLUGIN_ID) return;
   // Import logger if available
   const logger = window.PluginLogger || {
     info: (msg) => console.log('[Plugin]', msg),
@@ -22,7 +24,7 @@ import { t } from '../i18n/i18n.js';
    * Initialize plugin on record detail page
    */
   kintone.events.on(['app.record.detail.show'], (event) => {
-    const config = kintone.plugin.app.getConfig(PLUGIN_ID);
+    const config = kintone.plugin.app.getConfig(PLUGIN_ID) ?? {};
 
     // Get the header space element
     const header = kintone.app.record.getHeaderMenuSpaceElement();
@@ -57,7 +59,7 @@ import { t } from '../i18n/i18n.js';
    * Initialize plugin on record list page
    */
   kintone.events.on(['app.record.index.show'], (event) => {
-    const config = kintone.plugin.app.getConfig(PLUGIN_ID);
+    const config = kintone.plugin.app.getConfig(PLUGIN_ID) ?? {};
 
     // Get the header space element for list view
     const header = kintone.app.getHeaderSpaceElement();
@@ -90,4 +92,4 @@ import { t } from '../i18n/i18n.js';
 
   // Log script load to local file only (with source file info)
   logger.file('Plugin script loaded successfully', { source: 'logic/desktop/desktop.js' });
-})(kintone.$PLUGIN_ID);
+})(capturePluginId(kintone.$PLUGIN_ID));
